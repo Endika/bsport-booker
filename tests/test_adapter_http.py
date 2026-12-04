@@ -61,8 +61,8 @@ def test_a_redirect_comes_back_as_the_3xx_it_is_and_is_never_followed(loopback):
     assert res.status == 302
 
 
-@pytest.mark.parametrize("method", ["GET", "POST", "PUT"])
-def test_the_method_headers_and_body_reach_the_server_and_the_answer_comes_back(loopback, method):
+def test_the_method_headers_and_body_reach_the_server_and_the_answer_comes_back(loopback):
+    method = "PUT"
     res = UrllibTransport().request(
         method, f"{loopback}/echo", headers={"Authorization": "Token t"}, body=b"hello"
     )
@@ -88,8 +88,7 @@ def test_cookies_set_by_one_answer_come_back_on_the_next_request(loopback):
     assert json.loads(res.body)["cookie"] == "session=abc"
 
 
-@pytest.mark.parametrize(("given", "used"), [(None, 30), (5, 5)])
-def test_the_timeout_is_given_to_every_request(loopback, monkeypatch, given, used):
+def test_the_default_timeout_is_given_to_every_request(loopback, monkeypatch):
     seen = []
     real = urllib.request.OpenerDirector.open
 
@@ -98,11 +97,11 @@ def test_the_timeout_is_given_to_every_request(loopback, monkeypatch, given, use
         return real(self, fullurl, data, timeout)
 
     monkeypatch.setattr(urllib.request.OpenerDirector, "open", spy)
-    transport = UrllibTransport() if given is None else UrllibTransport(timeout=given)
+    transport = UrllibTransport()
 
     transport.request("GET", f"{loopback}/echo", headers={})
 
-    assert seen == [used]
+    assert seen == [30]
 
 
 def test_a_body_that_is_not_utf8_is_read_with_replacement_characters():

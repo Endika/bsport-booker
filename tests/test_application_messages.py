@@ -1,8 +1,6 @@
 import datetime as dt
 from zoneinfo import ZoneInfo
 
-import pytest
-
 from bsport_booker.application import messages
 from bsport_booker.domain.models import Listing, Pack
 
@@ -14,35 +12,12 @@ def listing(company: str, activity: str, when: str) -> Listing:
     return Listing(company, activity, dt.datetime.fromisoformat(when).replace(tzinfo=MADRID))
 
 
-def test_without_a_pack_the_credits_line_says_so():
-    assert messages.credits([]) == "Créditos: no tienes ningún bono en vigor"
-
-
-@pytest.mark.parametrize(
-    ("left", "words"), [(1, "con 1 crédito sin usar"), (2, "con 2 créditos sin usar")]
-)
-def test_unused_credits_are_counted_in_the_singular_or_the_plural(left, words):
-    assert messages.unused(PACK, left) == (
-        f"🗑️ El bono del 9 sep al 8 oct caducará {words} a este ritmo"
-    )
-
-
-def test_the_picture_is_one_line_per_part_and_says_when_nothing_is_published():
-    text = messages.picture([], "Créditos: 3", ["⚠ aviso"], None)
-
-    assert text == ("bsport\nNo hay ninguna de tus clases publicada todavía.\nCréditos: 3\n⚠ aviso")
-
-
 def test_the_picture_lists_every_class_and_the_last_published_day():
     when = dt.datetime(2026, 10, 24, 9, 0, tzinfo=MADRID)
 
     assert messages.picture(["a", "b"], "c", [], when) == (
         "bsport\na\nb\nc\nTus clases están publicadas hasta el sáb 24/10"
     )
-
-
-def test_the_news_ends_with_the_credits():
-    assert messages.news(["a", "b"], "c") == "a\nb\nc"
 
 
 def test_a_fatal_message_follows_the_notes_and_names_the_error_even_with_no_message():

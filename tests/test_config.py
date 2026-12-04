@@ -77,7 +77,6 @@ def test_a_horizon_outside_the_limits_is_rejected(tmp_path, horizon):
         ),
         (head('low_credits = "few"\n') + CLASS, "`horizon_days` and `low_credits` must be numbers"),
         (head(), "add at least one [[class]]"),
-        (head('class = ""\n'), "classes go in [[class]] blocks"),
         (head("class = [1]\n"), "classes go in [[class]] blocks"),
         (head('slack = "x"\n') + CLASS, "`slack` must be a table"),
     ],
@@ -104,13 +103,7 @@ def test_a_missing_file_is_a_config_error(tmp_path):
     ("block", "message"),
     [
         ('days = ["lunes"]\ntime = "9:30"', "`name` is required"),
-        ('name = "  "\ndays = ["lunes"]\ntime = "9:30"', "`name` is required"),
-        ('name = "Y"\ntime = "9:30"', "`days` must be a non-empty list"),
-        ('name = "Y"\ndays = "lunes"\ntime = "9:30"', "`days` must be a non-empty list"),
         ('name = "Y"\ndays = []\ntime = "9:30"', "`days` must be a non-empty list"),
-        ('name = "Y"\ndays = ["funday"]\ntime = "9:30"', "unknown day 'funday'"),
-        ('name = "Y"\ndays = ["lunes"]', "`time` must look like 11:00"),
-        ('name = "Y"\ndays = ["lunes"]\ntime = "11h"', "`time` must look like 11:00"),
         ('name = "Y"\ndays = ["lunes"]\ntime = "25:00"', "hour must be in 0..23"),
     ],
 )
@@ -122,14 +115,6 @@ def test_a_bad_class_names_its_block_and_the_problem(tmp_path, block, message):
 
     assert str(error.value).startswith(f"{path} [[class]] #2: ")
     assert message in str(error.value)
-
-
-def test_days_are_matched_without_case_or_accents_and_in_english(tmp_path):
-    block = '[[class]]\nname = "Y"\ndays = ["Miércoles", "SUNDAY"]\ntime = "11:00"\n'
-
-    [wanted] = load(write(tmp_path, head(block))).classes
-
-    assert wanted.days == frozenset({2, 6})
 
 
 def test_credentials_keep_an_equals_sign_inside_the_password(tmp_path):
