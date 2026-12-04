@@ -159,10 +159,12 @@ class Scripted:
 
     answers: dict[str, Response]
     requests: list[tuple[str, str, dict[str, str], Any]] = field(default_factory=list)
+    raw_bodies: list[bytes | None] = field(default_factory=list)
 
     def request(
         self, method: str, url: str, *, headers: dict[str, str], body: bytes | None = None
     ) -> Response:
+        self.raw_bodies.append(body)
         self.requests.append((method, url, headers, json.loads(body) if body else None))
         return self.answers.get(url, json_response({"detail": "no such page"}, 404))
 

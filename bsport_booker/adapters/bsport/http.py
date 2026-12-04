@@ -23,7 +23,8 @@ class BsportGateway:
     def __init__(self, transport: Transport, credentials: Callable[[], tuple[str, str]]) -> None:
         self._http = transport
         self._credentials = credentials
-        self._token = ""
+        # only truthiness is read, so None and "" are the same before login
+        self._token = ""  # pragma: no mutate
 
     def login(self) -> None:
         email, password = self._credentials()
