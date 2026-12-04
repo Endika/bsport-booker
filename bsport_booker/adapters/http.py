@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import http.cookiejar
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -36,7 +35,7 @@ class UrllibTransport:
     def __init__(self, timeout: float = 30) -> None:
         self._timeout = timeout
         self._opener = urllib.request.build_opener(
-            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()), _NoRedirect()
+            urllib.request.HTTPCookieProcessor(), _NoRedirect()
         )
 
     def request(

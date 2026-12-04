@@ -29,6 +29,7 @@ class FakeBsport:
     hide_next: bool = False  # the real offer list once promised 446 and linked no page 2
     studio: dict[str, Any] = field(default_factory=dict)
     book_status: int = 201
+    refused: set[int] = field(default_factory=set)
     slack_ok: bool = True
     calls: list[tuple[str, str, Any]] = field(default_factory=list)
     _next: int = 1000
@@ -140,6 +141,8 @@ class FakeBsport:
         if m := re.fullmatch(
             r"/buyable/v1/payment-pack/consumer-payment-pack/(\d+)/register_booking/", path
         ):
+            if body["offer"] in self.refused:
+                return json_response({"error": "nope"}, 400)
             if self.book_status >= 300:
                 return json_response({"error": "nope"}, self.book_status)
             pack = next(p for p in self.packs if p["id"] == int(m[1]))

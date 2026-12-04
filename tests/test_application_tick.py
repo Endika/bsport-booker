@@ -1,4 +1,5 @@
 import datetime as dt
+from dataclasses import replace
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -54,3 +55,22 @@ def test_a_dry_run_tells_nobody_even_with_a_notifier_wired_in(tmp_path, password
     assert notifier.sent == []
     assert bsport.posted("register_booking") == []
     assert not (tmp_path / "state.json").exists()
+
+
+def test_the_state_is_probed_with_what_was_loaded_before_anything_is_said(tmp_path):
+    saves: list[dict[str, str]] = []
+
+    class Store:
+        def load(self) -> dict[str, str]:
+            return {"booked:1": "2026-09-01"}
+
+        def save(self, state: dict[str, str]) -> bool:
+            saves.append(dict(state))
+            return True
+
+    bsport = FakeBsport()
+    bsport.pack("2026-09-09", "2026-10-08", credits=5)
+    tick = replace(dry_run(tmp_path, bsport, Recorder()), mode=Mode.BOOK, store=Store())
+
+    assert tick.run().ok
+    assert saves[0] == {"booked:1": "2026-09-01"}

@@ -43,7 +43,7 @@ class Config:
 
 def _here(base: Path, value: str) -> Path:
     path = Path(value).expanduser()
-    return path if path.is_absolute() else base / path
+    return base / path
 
 
 def _wanted(raw: dict[str, object], where: str) -> Wanted:
@@ -58,7 +58,8 @@ def _wanted(raw: dict[str, object], where: str) -> Wanted:
         if plain(str(day)) not in DAYS:
             raise ConfigError(f"{where}: unknown day {day!r}")
         days.add(DAYS[plain(str(day))])
-    time = str(raw.get("time", ""))
+    # a missing time reads as "None" and fails the pattern below
+    time = str(raw.get("time"))
     if not re.fullmatch(r"\d{1,2}:\d{2}", time):
         raise ConfigError(f"{where}: `time` must look like 11:00")
     try:
@@ -112,7 +113,7 @@ def read_credentials(path: Path) -> tuple[str, str]:
     except OSError as exc:
         raise ConfigError(f"credentials: {exc}") from exc
     pairs = {k.strip(): v for k, v in (line.split("=", 1) for line in lines if "=" in line)}
-    email, password = pairs.get("email", "").strip(), pairs.get("password", "")
+    email, password = pairs.get("email", "").strip(), pairs.get("password")
     if not email or not password:
         raise ConfigError(f"{path}: needs `email=` and `password=` lines")
     return email, password
