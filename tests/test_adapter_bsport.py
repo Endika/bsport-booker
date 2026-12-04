@@ -38,6 +38,16 @@ def test_a_utc_start_lands_on_the_studio_wall_clock():
     assert (start.hour, start.utcoffset()) == (11, dt.timedelta(hours=2))
 
 
+def test_a_utc_start_is_moved_to_the_zone_the_studio_names_not_to_the_local_one():
+    start = parsing.local_start("2026-09-28T09:00:00Z", "Atlantic/Canary")
+
+    assert (start.hour, start.utcoffset()) == (10, dt.timedelta(hours=1))
+
+
+def test_an_error_without_detail_has_no_trailing_space():
+    assert str(BsportError("member", 500, "")) == "member: HTTP 500"
+
+
 def test_a_start_with_no_offset_is_read_in_the_studio_zone_or_madrid():
     canary = parsing.local_start("2026-09-28T11:00:00", "Atlantic/Canary")
     unnamed = parsing.local_start("2026-09-28T11:00:00", None)

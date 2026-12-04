@@ -40,7 +40,8 @@ def main(
     try:
         config = load(args.config)
     except ConfigError as exc:
-        log.error("%s", exc)
+        # a message with no arguments is logged as it is, so "%s" and the bare exception agree
+        log.error("%s", exc)  # pragma: no mutate
         return 2
 
     http = transport or UrllibTransport()

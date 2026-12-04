@@ -88,4 +88,6 @@ def detail(res: Response) -> str:
         payload = json.loads(res.body)
     except ValueError:
         return res.text()[:120].strip()
-    return json.dumps(payload, ensure_ascii=False)[:200]
+    # None and False both leave non-ASCII letters as they are
+    text = json.dumps(payload, ensure_ascii=False)  # pragma: no mutate
+    return text[:200]

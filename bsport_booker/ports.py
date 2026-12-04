@@ -11,7 +11,7 @@ from .domain.models import Listing, Offer, Pack
 
 
 class BsportError(Exception):
-    def __init__(self, what: str, status: int, detail: str = "") -> None:
+    def __init__(self, what: str, status: int, detail: str) -> None:
         super().__init__(f"{what}: HTTP {status} {detail}".rstrip())
         self.status = status
 

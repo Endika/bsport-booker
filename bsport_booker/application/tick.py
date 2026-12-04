@@ -92,7 +92,8 @@ class Tick:
 
     def _announce(self, report: Report, notes: list[str], state: dict[str, str]) -> Outcome:
         for line in report.lines:
-            log.info("%s", line)
+            # a message with no arguments is logged as it is, so "%s" and the bare line agree
+            log.info("%s", line)  # pragma: no mutate
         news = [*notes, *(text for _, text in report.news)]
         # Without a state every run looks new, so a state that cannot be written may speak once
         # a day, by the unsaved gate, instead of repeating itself on every run.

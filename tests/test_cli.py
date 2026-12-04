@@ -181,6 +181,7 @@ def test_a_full_class_is_reported_once_and_booked_when_a_spot_frees_up(home, bsp
 
     tick(home, bsport)
     tick(home, bsport)
+    tick(home, bsport)
     assert booked_offers(bsport) == []
     monday["full"] = False
     tick(home, bsport)
@@ -553,16 +554,16 @@ def test_a_pack_that_will_expire_with_credits_left_is_said_once(home, bsport):
     assert "\n".join(slack(bsport)).count(warning) == 1
 
 
-def test_the_parser_names_the_program_and_explains_each_mode():
+def test_the_parser_names_the_program_and_explains_each_mode(monkeypatch):
+    monkeypatch.setenv("COLUMNS", "300")
     help_text = " ".join(build_parser().format_help().split())
 
     assert help_text.startswith("usage: bsport-booker ")
-    for words in (
-        "look, book nothing, tell nobody",
-        "send the full picture to Slack",
-        "list your studios, their ids and their classes",
-    ):
-        assert words in help_text
+    assert (
+        "--dry-run look, book nothing, tell nobody "
+        "--status send the full picture to Slack "
+        "--discover list your studios, their ids and their classes"
+    ) in help_text
 
 
 def test_the_config_is_required():
@@ -586,7 +587,8 @@ def test_a_config_error_is_logged_with_a_timestamp_and_level_at_info(home, monke
 
     assert logging.root.level == logging.INFO
     assert re.fullmatch(
-        r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3} ERROR .*: `company` and .*\n",
+        r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3} ERROR \S+: "
+        r"`company` and `establishment` must be numbers\n",
         capsys.readouterr().err,
     )
 
@@ -650,6 +652,7 @@ def test_a_booking_is_remembered_under_its_offer(home, bsport):
 
 
 def test_a_refused_booking_is_remembered_with_its_status_and_spoken_in_full(home, bsport, caplog):
+    caplog.set_level(logging.INFO)
     bsport.pack(*SEPTEMBER, credits=5)
     monday = bsport.offer("2026-09-28T11:00")
     bsport.book_status = 400
@@ -662,7 +665,9 @@ def test_a_refused_booking_is_remembered_with_its_status_and_spoken_in_full(home
         '(book: HTTP 400 {"error": "nope"})\n'
         "Créditos: 5 (bono del 9 sep al 8 oct)"
     ]
-    assert f"booking {monday['id']} failed: book: HTTP 400" in caplog.text
+    assert caplog.messages[0] == (
+        f"booking {monday['id']} failed: book: HTTP 400 " + '{"error": "nope"}'
+    )
 
 
 def test_every_class_of_the_run_is_logged_at_info(home, bsport, caplog):
@@ -713,8 +718,8 @@ def test_a_pack_that_will_expire_with_credits_is_remembered_with_its_count(home,
 
     tick(home, bsport)
 
-    assert f"unused:{pack['id']}:" in "".join(saved(home))
-    assert "🗑️ El bono del 9 sep al 8 oct caducará con " in slack(bsport)[0]
+    assert f"unused:{pack['id']}:25" in saved(home)
+    assert "🗑️ El bono del 9 sep al 8 oct caducará con 25 créditos sin usar" in slack(bsport)[0]
 
 
 def test_a_failed_login_is_remembered_by_day_error_and_status(home, bsport):
@@ -794,3 +799,92 @@ def test_discover_that_fails_midway_shows_what_it_found_and_the_error(home, bspo
     assert tick(home, bsport, "--discover") == 1
 
     assert capsys.readouterr().out.startswith("bsport: login: HTTP 400")
+
+
+def test_a_refused_class_is_logged_and_the_next_one_is_still_booked(home, bsport, caplog):
+    caplog.set_level(logging.INFO)
+    bsport.pack(*SEPTEMBER, credits=5)
+    refused = bsport.offer("2026-09-28T11:00")
+    wednesday = bsport.offer("2026-09-30T11:00")
+    bsport.refused.add(refused["id"])
+
+    assert tick(home, bsport) == 1
+
+    assert booked_offers(bsport) == [refused["id"], wednesday["id"]]
+    assert (
+        "❌ lun 28/09 11:00 Functional Training: error al reservar "
+        '(book: HTTP 400 {"error": "nope"})'
+    ) in caplog.messages
+
+
+def test_an_offer_listed_twice_is_booked_once(home, bsport):
+    bsport.pack(*SEPTEMBER, credits=5)
+    monday = bsport.offer("2026-09-28T11:00")
+    bsport.offers.append(monday)
+
+    tick(home, bsport)
+
+    assert booked_offers(bsport) == [monday["id"]]
+
+
+def test_a_run_prints_what_it_told_slack_and_a_quiet_one_prints_nothing(home, bsport, capsys):
+    bsport.pack(*SEPTEMBER, credits=5)
+    bsport.offer("2026-09-28T11:00")
+
+    tick(home, bsport)
+    told = capsys.readouterr().out
+    tick(home, bsport)
+
+    assert told == slack(bsport)[0] + "\n"
+    assert capsys.readouterr().out == ""
+
+
+def test_a_corrupt_state_is_described_in_the_news_with_where_it_went(home, bsport):
+    (home / "state.json").write_text("{nope")
+
+    tick(home, bsport)
+
+    assert slack(bsport)[0].splitlines()[0] == (
+        f"⚠️ bsport: {home / 'state.json'} estaba corrupto "
+        "(Expecting property name enclosed in double quotes: line 1 column 2 (char 1)); "
+        "lo he apartado a state.json.corrupt-202609262100."
+    )
+
+
+def test_a_look_describes_a_corrupt_state_before_what_discover_found(home, bsport, capsys):
+    bsport.studio = {"id": ESTABLISHMENT, "title": "Estudio Demo"}
+    bsport.bookings.append(1)
+    (home / "state.json").write_text("{nope")
+
+    assert tick(home, bsport, "--discover") == 0
+
+    first, second, *_ = capsys.readouterr().out.splitlines()
+    assert first == (
+        f"⚠️ bsport: {home / 'state.json'} está corrupto "
+        "(Expecting property name enclosed in double quotes: line 1 column 2 (char 1)); "
+        "lo apartará la próxima pasada normal."
+    )
+    assert second == "Estudio Demo"
+
+
+def test_a_failed_look_still_reaches_slack_when_it_is_a_status(home, bsport, caplog):
+    bsport.password = "changed"
+
+    assert tick(home, bsport, "--status") == 1
+
+    assert "no he podido mirar las clases" in slack(bsport)[0]
+    assert "run aborted" in caplog.messages
+
+
+def test_a_state_that_cannot_be_saved_names_the_file_in_the_warning(
+    home, bsport, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "tmp"))
+    (tmp_path / "tmp").mkdir()
+    config = home / "config.toml"
+    config.write_text('state = "missing/dir/state.json"\n' + config.read_text())
+    bsport.pack(*SEPTEMBER, credits=5)
+
+    tick(home, bsport)
+
+    assert f"no puedo guardar {home / 'missing/dir/state.json'};" in slack(bsport)[0]
