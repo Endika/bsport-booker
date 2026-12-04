@@ -49,7 +49,7 @@ def test_a_dry_run_tells_nobody_even_with_a_notifier_wired_in(tmp_path, password
 
     outcome = dry_run(tmp_path, bsport, notifier).run()
 
-    assert outcome.ok is not password_changed
+    assert outcome.ok is (not password_changed)
     assert outcome.text
     assert notifier.sent == []
     assert bsport.posted("register_booking") == []

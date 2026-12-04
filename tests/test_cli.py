@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 import logging
 import re
 import tempfile
@@ -10,6 +11,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from bsport_booker import cli
+from bsport_booker.application import messages
 from bsport_booker.application.tick import Tick
 from bsport_booker.cli import build_parser, main
 from bsport_booker.config import TZ
@@ -628,3 +630,166 @@ def test_news_goes_to_the_configured_channel_with_the_configured_token(home, bsp
     tick(home, bsport)
 
     assert [body["channel"] for body in bsport.posted("slack")] == ["C1"]
+
+
+def saved(home: Path) -> dict[str, str]:
+    return json.loads((home / "state.json").read_text())
+
+
+TODAY = "2026-09-26"
+
+
+def test_a_booking_is_remembered_under_its_offer(home, bsport):
+    bsport.pack(*SEPTEMBER, credits=5)
+    monday = bsport.offer("2026-09-28T11:00")
+
+    tick(home, bsport)
+
+    assert saved(home) == {f"booked:{monday['id']}": TODAY}
+
+
+def test_a_refused_booking_is_remembered_with_its_status_and_spoken_in_full(home, bsport, caplog):
+    bsport.pack(*SEPTEMBER, credits=5)
+    monday = bsport.offer("2026-09-28T11:00")
+    bsport.book_status = 400
+
+    tick(home, bsport)
+
+    assert saved(home) == {f"error:{monday['id']}:400": TODAY}
+    assert slack(bsport) == [
+        "❌ lun 28/09 11:00 Functional Training: no he podido reservarla "
+        '(book: HTTP 400 {"error": "nope"})\n'
+        "Créditos: 5 (bono del 9 sep al 8 oct)"
+    ]
+    assert f"booking {monday['id']} failed: book: HTTP 400" in caplog.text
+
+
+def test_every_class_of_the_run_is_logged_at_info(home, bsport, caplog):
+    caplog.set_level(logging.INFO)
+    bsport.pack(*SEPTEMBER, credits=5)
+    bsport.offer("2026-09-28T11:00")
+
+    tick(home, bsport)
+
+    assert "🎉 lun 28/09 11:00 Functional Training: reservada ahora" in caplog.messages
+
+
+def test_a_skipped_class_is_remembered_under_its_reason_and_offer(home, bsport):
+    bsport.pack(*SEPTEMBER, credits=5)
+    full = bsport.offer("2026-09-28T11:00", full=True)
+
+    tick(home, bsport)
+
+    assert saved(home) == {f"full:{full['id']}": TODAY}
+
+
+def test_pack_conditions_are_remembered_with_their_pack_and_count(home, bsport):
+    empty = bsport.pack(*SEPTEMBER, credits=0)
+    low = bsport.pack(*OCTOBER, credits=2)
+
+    tick(home, bsport)
+
+    assert saved(home) == {f"empty:{empty['id']}": TODAY, f"low:{low['id']}:2": TODAY}
+    [message] = slack(bsport)
+    assert message.splitlines()[:2] == [
+        "🪫 Bono del 9 sep al 8 oct agotado",
+        "🔋 Quedan 2 créditos en el bono del 9 oct al 8 nov",
+    ]
+
+
+def test_having_no_pack_is_said_in_full_and_remembered(home, bsport):
+    tick(home, bsport)
+
+    assert saved(home) == {"nopack:": TODAY}
+    assert slack(bsport) == [
+        "🪫 No tienes ningún bono en vigor\nCréditos: no tienes ningún bono en vigor"
+    ]
+
+
+def test_a_pack_that_will_expire_with_credits_is_remembered_with_its_count(home, bsport):
+    pack = bsport.pack(*SEPTEMBER, credits=30)
+    bsport.offer("2026-09-28T11:00")
+
+    tick(home, bsport)
+
+    assert f"unused:{pack['id']}:" in "".join(saved(home))
+    assert "🗑️ El bono del 9 sep al 8 oct caducará con " in slack(bsport)[0]
+
+
+def test_a_failed_login_is_remembered_by_day_error_and_status(home, bsport):
+    bsport.password = "changed"
+
+    tick(home, bsport)
+
+    assert saved(home) == {"fatal:2026-09-26:BsportError:400": TODAY}
+    assert slack(bsport) == [
+        '❌ bsport: no he podido mirar las clases. login: HTTP 400 {"detail": "bad credentials"}'
+    ]
+
+
+def test_an_unexpected_error_is_remembered_by_its_type_with_no_status(home, bsport, monkeypatch):
+    real = bsport.request
+
+    def broken(method, url, **kw):
+        if "/book/v1/booking/" in url:
+            raise ValueError("odd")
+        return real(method, url, **kw)
+
+    monkeypatch.setattr(bsport, "request", broken)
+
+    assert tick(home, bsport) == 1
+
+    assert saved(home) == {"fatal:2026-09-26:ValueError:": TODAY}
+
+
+def test_a_look_prints_the_picture_without_the_simulation_banner(home, bsport, capsys):
+    bsport.pack(*SEPTEMBER, credits=5)
+    monday = bsport.offer("2026-09-28T11:00")
+    bsport.bookings.append(monday["id"])
+
+    assert tick(home, bsport, "--status") == 0
+
+    assert capsys.readouterr().out == (
+        "bsport\n✅ lun 28/09 11:00 Functional Training: reservada\n"
+        "Créditos: 5 (bono del 9 sep al 8 oct)\n"
+        "🗑️ El bono del 9 sep al 8 oct caducará con 1 crédito sin usar a este ritmo\n"
+        "Tus clases están publicadas hasta el lun 28/09\n"
+    )
+
+
+def test_a_dry_run_puts_its_banner_before_the_picture(home, bsport, capsys):
+    bsport.pack(*SEPTEMBER, credits=5)
+
+    tick(home, bsport, "--dry-run")
+
+    assert capsys.readouterr().out.startswith(
+        "(simulado, no se ha reservado nada)\nbsport\nNo hay ninguna"
+    )
+
+
+def test_a_look_at_a_corrupt_state_puts_its_warning_on_its_own_line_before_the_picture(
+    home, bsport, capsys
+):
+    (home / "state.json").write_text("{nope")
+
+    tick(home, bsport, "--status")
+
+    first, second, *_ = capsys.readouterr().out.splitlines()
+    assert first.startswith("⚠️ bsport: ") and first.endswith("la próxima pasada normal.")
+    assert second == "bsport"
+
+
+def test_discover_with_no_studios_says_so_and_fails(home, bsport, capsys):
+    assert tick(home, bsport, "--discover") == 1
+
+    assert capsys.readouterr().out == f"{messages.NO_STUDIOS}\n"
+
+
+def test_discover_that_fails_midway_shows_what_it_found_and_the_error(home, bsport, capsys):
+    bsport.studio = {"id": ESTABLISHMENT, "title": "Estudio Demo"}
+    bsport.bookings.append(1)
+    bsport.password = "changed"
+
+    assert tick(home, bsport, "--discover") == 1
+
+    assert capsys.readouterr().out.startswith("bsport: login: HTTP 400")
