@@ -1,7 +1,7 @@
 CONFIG ?= ~/.config/bsport/config.toml
 RUN := uv run --locked
 
-.PHONY: install lint format format-check types test mutation check run dry-run status
+.PHONY: install lint format format-check types test test-cov mutation check run dry-run status
 
 install:
 	uv sync --locked
@@ -21,6 +21,9 @@ types:
 
 test:
 	$(RUN) pytest -q
+
+test-cov:
+	$(RUN) pytest --cov --cov-report=term-missing
 
 mutation:
 	$(RUN) mutmut run

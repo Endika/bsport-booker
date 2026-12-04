@@ -12,7 +12,7 @@ requires-python = ">=3.11"
 dependencies = []
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11", "mutmut==3.10.0"]
+dev = ["pytest-cov>=7", "pytest>=8", "ruff>=0.6", "mypy>=1.11", "mutmut==3.10.0"]
 
 [project.scripts]
 bsport-booker = "bsport_booker.cli:main"
@@ -56,3 +56,9 @@ files = ["bsport_booker", "tests"]
 [[tool.mypy.overrides]]
 module = "tests.*"
 disallow_untyped_defs = false
+
+[tool.coverage.run]
+source = ["bsport_booker"]
+
+[tool.coverage.report]
+fail_under = 97
