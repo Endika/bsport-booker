@@ -633,7 +633,8 @@ def test_news_goes_to_the_configured_channel_with_the_configured_token(home, bsp
 
 
 def saved(home: Path) -> dict[str, str]:
-    return json.loads((home / "state.json").read_text())
+    state: dict[str, str] = json.loads((home / "state.json").read_text())
+    return state
 
 
 TODAY = "2026-09-26"
