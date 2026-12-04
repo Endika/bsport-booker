@@ -64,7 +64,8 @@ class DailyMarker:
     def first_today(self, day: dt.date) -> bool:
         marker = self._directory / f"bsport-booker-unsaved-{day:%Y%m%d}"
         try:
-            marker.touch(exist_ok=False)
+            # None and False both mean "fail if it exists"
+            marker.touch(exist_ok=False)  # pragma: no mutate
         except FileExistsError:
             return False
         except OSError:
