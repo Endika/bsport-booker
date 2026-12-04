@@ -365,5 +365,5 @@ def test_a_failure_names_the_thing_being_read(call, what):
 
 
 def test_a_failure_reading_bookings_says_so():
-    with pytest.raises(BsportError, match="^bookings: HTTP 404 "):
+    with pytest.raises(BsportError, match=r"^bookings: HTTP 404 "):
         logged_in(scripted()).booked_offers(7, OCTOBER[0])
