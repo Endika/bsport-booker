@@ -64,6 +64,9 @@ def test_the_state_is_probed_with_what_was_loaded_before_anything_is_said(tmp_pa
         def load(self) -> dict[str, str]:
             return {"booked:1": "2026-09-01"}
 
+        def set_aside(self, now: dt.datetime) -> str | None:
+            return None
+
         def save(self, state: dict[str, str]) -> bool:
             saves.append(dict(state))
             return True
