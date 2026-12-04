@@ -31,7 +31,7 @@ def test_values_written_by_hand_are_read_as_text(tmp_path):
     assert JsonFileState(path).load() == {"booked:1": "20260926"}
 
 
-@pytest.mark.parametrize(("junk", "why"), [("{nope", "Expecting"), ("[]", "not a JSON object")])
+@pytest.mark.parametrize(("junk", "why"), [("{nope", "Expecting"), ("[]", "^not a JSON object$")])
 def test_a_corrupt_state_raises(tmp_path, junk, why):
     path = tmp_path / "state.json"
     path.write_text(junk)
@@ -57,7 +57,10 @@ def test_a_state_that_cannot_be_moved_says_so(tmp_path):
 def test_a_state_that_cannot_be_written_is_reported_not_raised(tmp_path, caplog):
     assert not JsonFileState(tmp_path / "missing" / "state.json").save({})
 
-    assert "could not save state" in caplog.text
+    assert caplog.messages == [
+        f"could not save state: [Errno 2] No such file or directory: "
+        f"'{tmp_path / 'missing' / 'state.tmp'}'"
+    ]
 
 
 def test_the_daily_marker_opens_once_a_day(tmp_path):

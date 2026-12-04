@@ -1,13 +1,18 @@
 from __future__ import annotations
 
 import datetime as dt
+import logging
+import re
 import tempfile
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
 
-from bsport_booker.cli import main
+from bsport_booker import cli
+from bsport_booker.application.tick import Tick
+from bsport_booker.cli import build_parser, main
+from bsport_booker.config import TZ
 
 from .fakes import COMPANY, ESTABLISHMENT, FakeBsport
 
@@ -544,3 +549,82 @@ def test_a_pack_that_will_expire_with_credits_left_is_said_once(home, bsport):
 
     warning = "El bono del 9 sep al 8 oct caducará con 5 créditos sin usar a este ritmo"
     assert "\n".join(slack(bsport)).count(warning) == 1
+
+
+def test_the_parser_names_the_program_and_explains_each_mode():
+    help_text = " ".join(build_parser().format_help().split())
+
+    assert help_text.startswith("usage: bsport-booker ")
+    for words in (
+        "look, book nothing, tell nobody",
+        "send the full picture to Slack",
+        "list your studios, their ids and their classes",
+    ):
+        assert words in help_text
+
+
+def test_the_config_is_required():
+    with pytest.raises(SystemExit) as stop:
+        build_parser().parse_args([])
+
+    assert stop.value.code == 2
+
+
+def test_the_modes_exclude_each_other():
+    with pytest.raises(SystemExit):
+        build_parser().parse_args(["--config", "c", "--status", "--dry-run"])
+
+
+def test_a_config_error_is_logged_with_a_timestamp_and_level_at_info(home, monkeypatch, capsys):
+    monkeypatch.setattr(logging.root, "handlers", [])
+    monkeypatch.setattr(logging.root, "level", logging.WARNING)
+    (home / "config.toml").write_text("company = 1\n")
+
+    assert main(["--config", str(home / "config.toml")]) == 2
+
+    assert logging.root.level == logging.INFO
+    assert re.fullmatch(
+        r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3} ERROR .*: `company` and .*\n",
+        capsys.readouterr().err,
+    )
+
+
+def test_without_a_given_time_the_run_goes_by_the_madrid_clock(home, bsport, monkeypatch):
+    seen = []
+
+    class Spy(Tick):
+        def __init__(self, **kwargs):
+            seen.append(kwargs["now"])
+            super().__init__(**kwargs)
+
+    monkeypatch.setattr(cli, "Tick", Spy)
+
+    assert main(["--config", str(home / "config.toml"), "--dry-run"], transport=bsport) == 0
+
+    assert seen[0].tzinfo is TZ
+
+
+@pytest.mark.parametrize(("token", "channel"), [("xoxb-1", ""), ("", "C1")])
+def test_slack_needs_both_a_token_and_a_channel_or_it_stays_quiet(home, bsport, token, channel):
+    (home / "config.toml").write_text(
+        (home / "config.toml")
+        .read_text()
+        .replace('token = "xoxb-1"', f'token = "{token}"')
+        .replace('channel = "C1"', f'channel = "{channel}"')
+    )
+    bsport.pack(*OCTOBER, credits=5)
+    bsport.offer("2026-10-12T11:00")
+
+    assert tick(home, bsport) == 0
+
+    assert slack(bsport) == []
+    assert booked_offers(bsport) != []
+
+
+def test_news_goes_to_the_configured_channel_with_the_configured_token(home, bsport):
+    bsport.pack(*OCTOBER, credits=5)
+    bsport.offer("2026-10-12T11:00")
+
+    tick(home, bsport)
+
+    assert [body["channel"] for body in bsport.posted("slack")] == ["C1"]

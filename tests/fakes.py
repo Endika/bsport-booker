@@ -69,6 +69,8 @@ class FakeBsport:
     ) -> Response:
         payload = json.loads(body) if body else None
         if url.startswith("https://slack.com/"):
+            if headers.get("Authorization") != "Bearer xoxb-1":
+                return json_response({"ok": False, "error": "invalid_auth"})
             self.calls.append((method, "slack", payload))
             return json_response({"ok": self.slack_ok})
         parts = urllib.parse.urlsplit(url)
