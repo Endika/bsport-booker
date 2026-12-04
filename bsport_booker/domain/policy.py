@@ -126,9 +126,19 @@ def _projected(
 ) -> list[Offer]:
     first = now.date() if published_until is None else published_until.date() + dt.timedelta(days=1)
     last = max((p.end for p in packs if not p.disabled), default=first)
-    days = (first + dt.timedelta(days=n) for n in range((last - first).days + 1))
+    # a day past the last pack has nothing to pay it, so one more day changes nothing
+    span = (last - first).days + 1  # pragma: no mutate
+    days = (first + dt.timedelta(days=n) for n in range(span))
+    # pay_with and spend read only a slot's start and credits; the other fields are filler
     slots = (
-        Offer(_SYNTHETIC, w.name, dt.datetime.combine(day, w.time, now.tzinfo), True, False, 1)
+        Offer(
+            _SYNTHETIC,  # pragma: no mutate
+            w.name,  # pragma: no mutate
+            dt.datetime.combine(day, w.time, now.tzinfo),
+            True,  # pragma: no mutate
+            False,  # pragma: no mutate
+            1,
+        )
         for day in days
         for w in wanted
         if day.weekday() in w.days

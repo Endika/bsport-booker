@@ -17,11 +17,12 @@ Row = dict[str, Any]
 
 def local_start(stamp: str, zone: object) -> dt.datetime:
     """The class start on the studio's wall clock, whatever offset bsport wrote it in."""
-    start = dt.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    start = dt.datetime.fromisoformat(stamp)
     try:
-        tz = ZoneInfo(str(zone)) if zone else None
+        tz = ZoneInfo(str(zone))
     except (ZoneInfoNotFoundError, ValueError):
-        tz = None
+        # only truthiness of tz is read below, so None and "" behave the same
+        tz = None  # pragma: no mutate
     if start.tzinfo is None:
         return start.replace(tzinfo=tz or TZ)
     return start.astimezone(tz) if tz else start

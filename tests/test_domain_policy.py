@@ -111,6 +111,13 @@ def test_the_pack_that_expires_first_pays():
     assert pay_with([late, soon], MONDAY) == soon
 
 
+def test_a_pack_pays_on_its_first_and_its_last_day():
+    september = pack("2026-09-09", "2026-10-08", 3)
+
+    assert pay_with([september], offer("2026-09-09T11:00")) == september
+    assert pay_with([september], offer("2026-10-08T11:00")) == september
+
+
 def test_a_disabled_pack_never_pays():
     assert pay_with([pack(*AUTUMN, 10, disabled=True)], MONDAY) is None
 
@@ -159,6 +166,12 @@ def test_packs_in_force_leave_out_expired_and_disabled_ones_oldest_first():
     disabled = pack("2026-09-01", "2026-12-31", 4, id=4, disabled=True)
 
     assert in_force([october, expired, disabled, SEPTEMBER], NOW.date()) == [SEPTEMBER, october]
+
+
+def test_a_pack_that_ends_today_is_still_in_force():
+    ends_today = pack("2026-09-01", "2026-09-26", 4)
+
+    assert in_force([ends_today], NOW.date()) == [ends_today]
 
 
 def test_published_until_counts_your_classes_at_any_day_or_hour_and_nobody_else_s():
@@ -232,3 +245,34 @@ def test_a_pack_that_the_pace_empties_leaves_nothing():
     published = [offer("2026-09-28T11:00", id=1), offer("2026-09-30T11:00", id=2)]
 
     assert unused([exact], published) == []
+
+
+def test_a_single_credit_left_is_still_reported():
+    last_credit = pack("2026-09-09", "2026-10-08", 1)
+
+    assert unused([last_credit], [], until="2026-10-07T11:00") == [left(last_credit, 1)]
+
+
+def test_projection_starts_the_day_after_the_last_published_class():
+    pack_for_the_week = pack("2026-09-09", "2026-10-01", 5)
+
+    assert unused([pack_for_the_week], [], until="2026-09-29T11:00") == [left(pack_for_the_week, 4)]
+
+
+def test_with_nothing_published_the_projection_starts_today_but_not_at_this_very_minute():
+    monday = dt.datetime(2026, 9, 28, 11, 0, tzinfo=MADRID)
+    ends_today = pack("2026-09-09", "2026-09-28", 1)
+
+    assert unused_at_expiry([ends_today], MON_WED_AT_11, [], (), (), monday, None) == [
+        left(ends_today, 1)
+    ]
+    assert (
+        unused_at_expiry(
+            [ends_today], MON_WED_AT_11, [], (), (), monday - dt.timedelta(minutes=1), None
+        )
+        == []
+    )
+
+
+def test_without_packs_nothing_is_unused():
+    assert unused([], []) == []
