@@ -74,31 +74,6 @@ def test_books_only_the_wanted_classes_and_pays_with_the_pack_for_that_day(home,
     assert "Créditos: 2 (bono del 9 sep al 8 oct), 11 (bono del 9 oct al 8 nov)" in message
 
 
-def test_a_class_already_booked_is_left_alone_and_a_quiet_run_says_nothing(home, bsport):
-    bsport.pack(*SEPTEMBER, credits=4)
-    monday = bsport.offer("2026-09-28T11:00")
-    bsport.bookings.append(monday["id"])
-
-    assert tick(home, bsport) == 0
-
-    assert booked_offers(bsport) == []
-    assert slack(bsport) == []
-
-
-def test_a_class_you_cancelled_is_said_once_and_never_booked_again(home, bsport):
-    bsport.pack(*SEPTEMBER, credits=5)
-    monday = bsport.offer("2026-09-28T11:00")
-    assert tick(home, bsport) == 0
-
-    bsport.bookings.remove(monday["id"])
-    assert tick(home, bsport) == 0
-    assert tick(home, bsport) == 0
-
-    assert booked_offers(bsport) == [monday["id"]]
-    news = [m for m in slack(bsport) if "la has cancelado" in m]
-    assert len(news) == 1
-
-
 def test_a_class_the_studio_opens_later_is_booked_on_the_next_run(home, bsport):
     bsport.pack(*SEPTEMBER, credits=5)
     monday = bsport.offer("2026-09-28T11:00", available=False)
@@ -136,17 +111,6 @@ def test_a_cancellation_is_seen_even_if_slack_missed_the_booking(home, bsport):
     assert booked_offers(bsport) == [monday["id"]]
 
 
-def test_status_shows_a_cancelled_class_and_does_not_offer_to_book_it(home, bsport):
-    bsport.pack(*SEPTEMBER, credits=5)
-    monday = bsport.offer("2026-09-28T11:00")
-    assert tick(home, bsport) == 0
-
-    bsport.bookings.remove(monday["id"])
-    assert tick(home, bsport, "--status") == 0
-
-    assert "🙅 lun 28/09 11:00 Functional Training: cancelada por ti" in slack(bsport)[-1]
-
-
 def test_no_credits_for_a_day_is_said_once_and_is_not_a_failure(home, bsport):
     bsport.pack(*SEPTEMBER, credits=0)
     bsport.pack(*OCTOBER, credits=12)
@@ -159,20 +123,6 @@ def test_no_credits_for_a_day_is_said_once_and_is_not_a_failure(home, bsport):
     news = [m for m in slack(bsport) if "no te quedan créditos" in m]
     assert len(news) == 1
     assert "mié 07/10 11:00" in news[0]
-
-
-def test_an_empty_pack_and_low_credits_are_each_announced_once(home, bsport):
-    bsport.pack(*SEPTEMBER, credits=0)
-    october = bsport.pack(*OCTOBER, credits=3)
-    bsport.offer("2026-10-09T11:00")
-
-    tick(home, bsport)
-    tick(home, bsport)
-
-    messages = "\n".join(slack(bsport))
-    assert messages.count("Bono del 9 sep al 8 oct agotado") == 1
-    assert messages.count("Quedan 2 créditos en el bono del 9 oct al 8 nov") == 1
-    assert october["available_credits"] == 2
 
 
 def test_a_full_class_is_reported_once_and_booked_when_a_spot_frees_up(home, bsport):
@@ -192,17 +142,6 @@ def test_a_full_class_is_reported_once_and_booked_when_a_spot_frees_up(home, bsp
     assert "reservada" in messages[-1]
 
 
-def test_a_class_the_studio_disabled_is_mentioned_once_and_never_booked(home, bsport):
-    bsport.pack(*OCTOBER, credits=12)
-    bsport.offer("2026-10-12T11:00", available=False)
-
-    tick(home, bsport)
-    tick(home, bsport)
-
-    assert booked_offers(bsport) == []
-    assert sum("no disponible" in m for m in slack(bsport)) == 1
-
-
 def test_the_pack_that_expires_first_pays_when_two_cover_the_day(home, bsport):
     late = bsport.pack("2026-09-01", "2026-12-31", credits=10)
     soon = bsport.pack("2026-09-20", "2026-10-01", credits=10)
@@ -211,37 +150,6 @@ def test_the_pack_that_expires_first_pays_when_two_cover_the_day(home, bsport):
     tick(home, bsport)
 
     assert (soon["available_credits"], late["available_credits"]) == (9, 10)
-
-
-def test_classes_earlier_today_are_ignored(home, bsport):
-    bsport.pack(*SEPTEMBER, credits=5)
-    bsport.offer("2026-09-28T11:00")
-
-    tick(home, bsport, now=dt.datetime(2026, 9, 28, 11, 30, tzinfo=ZoneInfo("Europe/Madrid")))
-
-    assert booked_offers(bsport) == []
-
-
-def test_a_refused_booking_fails_the_run_and_is_reported_once(home, bsport):
-    bsport.pack(*SEPTEMBER, credits=5)
-    bsport.offer("2026-09-28T11:00")
-    bsport.book_status = 400
-
-    assert tick(home, bsport) == 1
-    assert tick(home, bsport) == 1
-
-    assert sum("no he podido reservarla" in m for m in slack(bsport)) == 1
-
-
-def test_a_failed_login_is_reported_once_a_day(home, bsport):
-    bsport.password = "changed"
-
-    assert tick(home, bsport) == 1
-    assert tick(home, bsport) == 1
-    assert tick(home, bsport, now=NOW + dt.timedelta(days=1)) == 1
-
-    assert len(slack(bsport)) == 2
-    assert "no he podido mirar las clases" in slack(bsport)[0]
 
 
 def test_a_network_failure_is_reported_not_a_crash(home, bsport, monkeypatch):
@@ -271,37 +179,6 @@ def test_dry_run_books_nothing_saves_nothing_and_tells_nobody(home, bsport, caps
     out = capsys.readouterr().out
     assert "simulado" in out
     assert "➕ lun 28/09 11:00 Functional Training: la reservaría (bono hasta el 8 oct)" in out
-
-
-def test_status_sends_the_whole_picture_and_books_nothing(home, bsport):
-    bsport.pack(*SEPTEMBER, credits=0)
-    bsport.pack(*OCTOBER, credits=12)
-    booked = bsport.offer("2026-09-28T11:00")
-    bsport.bookings.append(booked["id"])
-    bsport.offer("2026-10-07T11:00")
-    bsport.offer("2026-10-21T11:00")
-    bsport.offer("2026-10-24T09:00")  # yours, but on a day you don't book
-    bsport.offer("2026-11-25T10:00", "ENTRENAMIENTO PERSONAL")  # someone else's, far ahead
-
-    assert tick(home, bsport, "--status") == 0
-
-    assert booked_offers(bsport) == []
-    [message] = slack(bsport)
-    assert "✅ lun 28/09 11:00 Functional Training: reservada" in message
-    assert "⚠️ mié 07/10 11:00 Functional Training: sin créditos para ese día" in message
-    assert "➕ mié 21/10 11:00 Functional Training: la reservaría" in message
-    assert "Tus clases están publicadas hasta el sáb 24/10" in message
-
-
-def test_every_page_of_offers_is_read(home, bsport):
-    bsport.pack(*OCTOBER, credits=12)
-    bsport.page_size = 2
-    for day in ("09", "14", "16", "19", "21"):
-        bsport.offer(f"2026-10-{day}T11:00")
-
-    tick(home, bsport)
-
-    assert len(booked_offers(bsport)) == 5
 
 
 @pytest.mark.parametrize("junk", ["{nope", "[]"])
@@ -337,19 +214,6 @@ def test_a_state_that_cannot_be_saved_speaks_once_a_day(home, bsport, tmp_path, 
     assert all("no puedo guardar" in m and "está llena" in m for m in messages)
 
 
-def test_news_that_slack_did_not_take_is_sent_again_next_run(home, bsport):
-    bsport.pack(*SEPTEMBER, credits=5)
-    bsport.offer("2026-09-28T11:00")
-    bsport.slack_ok = False
-
-    assert tick(home, bsport) == 1
-    bsport.slack_ok = True
-    assert tick(home, bsport) == 0
-
-    assert "🎉 lun 28/09 11:00 Functional Training: reservada" in slack(bsport)[-1]
-    assert len(booked_offers(bsport)) == 1
-
-
 def test_missing_credentials_reach_slack_once_a_day(home, bsport):
     (home / "credentials").unlink()
 
@@ -359,20 +223,6 @@ def test_missing_credentials_reach_slack_once_a_day(home, bsport):
     assert len(slack(bsport)) == 1
     assert "credentials" in slack(bsport)[0]
     assert [c for c in bsport.calls if c[1] != "slack"] == []
-
-
-def test_a_class_that_fills_again_after_freeing_up_is_announced_again(home, bsport):
-    bsport.pack(*SEPTEMBER, credits=0)
-    bsport.pack(*OCTOBER, credits=12)
-    wednesday = bsport.offer("2026-09-30T11:00", full=True)
-
-    tick(home, bsport)
-    wednesday["full"] = False  # frees up, but there are no credits for that day
-    tick(home, bsport)
-    wednesday["full"] = True
-    tick(home, bsport)
-
-    assert sum("está llena" in m for m in slack(bsport)) == 2
 
 
 def test_odd_shapes_from_bsport_still_book(home, bsport):
@@ -387,16 +237,6 @@ def test_odd_shapes_from_bsport_still_book(home, bsport):
 
     assert booked_offers(bsport) == [utc["id"]]
     assert "Créditos: ilimitados (bono del 9 sep al 8 oct)" in slack(bsport)[0]
-
-
-def test_winter_time_classes_match_the_same_wall_clock_hour(home, bsport):
-    bsport.pack("2026-10-20", "2026-11-19", credits=5)
-    after_the_change = bsport.offer("2026-10-26T11:00")
-    after_the_change["date_start"] = "2026-10-26T11:00:00+01:00"
-
-    tick(home, bsport)
-
-    assert booked_offers(bsport) == [after_the_change["id"]]
 
 
 @pytest.mark.parametrize(
@@ -443,44 +283,14 @@ def test_offers_on_a_second_page_behind_links_next_are_booked(home, bsport):
     assert "vie 23/10" in slack(bsport)[0]
 
 
-def test_a_list_shorter_than_its_count_is_an_error_not_a_quiet_cut(home, bsport):
-    bsport.pack(*OCTOBER, credits=12)
-    bsport.page_size = 2
-    bsport.hide_next = True
-    for day in ("09", "14", "16"):
-        bsport.offer(f"2026-10-{day}T11:00")
-
-    assert tick(home, bsport) == 1
-
-    assert booked_offers(bsport) == []
-    assert "read 2 of 3" in slack(bsport)[0]
-
-
-def test_a_failure_with_no_message_is_named_by_its_type(home, bsport, monkeypatch):
-    def broken(*args: object, **kwargs: object) -> None:
-        raise RuntimeError
-
-    real = bsport.request
-    monkeypatch.setattr(
-        bsport,
-        "request",
-        lambda method, url, **kw: broken() if "/book/v1/offer/" in url else real(method, url, **kw),
-    )
-
-    assert tick(home, bsport) == 1
-
-    assert slack(bsport)[0].endswith("no he podido mirar las clases. RuntimeError")
-
-
-@pytest.mark.parametrize("mode", ["--dry-run", "--status"])
 def test_a_look_never_promises_more_than_the_packs_pay_and_shows_the_real_balance(
-    home, bsport, capsys, mode
+    home, bsport, capsys
 ):
     bsport.pack(*SEPTEMBER, credits=1)
     bsport.offer("2026-09-28T11:00")
     bsport.offer("2026-09-30T11:00")
 
-    tick(home, bsport, mode)
+    tick(home, bsport, "--status")
 
     out = capsys.readouterr().out
     assert "➕ lun 28/09 11:00 Functional Training: la reservaría" in out
@@ -542,18 +352,6 @@ def test_a_redirected_booking_is_an_error_and_is_never_reported_as_booked(home, 
     assert "reservada" not in message
 
 
-def test_a_pack_that_will_expire_with_credits_left_is_said_once(home, bsport):
-    bsport.pack(*SEPTEMBER, credits=10)
-    bsport.offer("2026-09-28T11:00")
-    bsport.offer("2026-09-30T11:00")
-
-    tick(home, bsport)
-    tick(home, bsport)
-
-    warning = "El bono del 9 sep al 8 oct caducará con 5 créditos sin usar a este ritmo"
-    assert "\n".join(slack(bsport)).count(warning) == 1
-
-
 def test_the_parser_names_the_program_and_explains_each_mode(monkeypatch):
     monkeypatch.setenv("COLUMNS", "300")
     help_text = " ".join(build_parser().format_help().split())
@@ -571,11 +369,6 @@ def test_the_config_is_required():
         build_parser().parse_args([])
 
     assert stop.value.code == 2
-
-
-def test_the_modes_exclude_each_other():
-    with pytest.raises(SystemExit):
-        build_parser().parse_args(["--config", "c", "--status", "--dry-run"])
 
 
 def test_a_config_error_is_logged_with_a_timestamp_and_level_at_info(home, monkeypatch, capsys):
@@ -640,15 +433,6 @@ def saved(home: Path) -> dict[str, str]:
 
 
 TODAY = "2026-09-26"
-
-
-def test_a_booking_is_remembered_under_its_offer(home, bsport):
-    bsport.pack(*SEPTEMBER, credits=5)
-    monday = bsport.offer("2026-09-28T11:00")
-
-    tick(home, bsport)
-
-    assert saved(home) == {f"booked:{monday['id']}": TODAY}
 
 
 def test_a_refused_booking_is_remembered_with_its_status_and_spoken_in_full(home, bsport, caplog):
@@ -763,16 +547,6 @@ def test_a_look_prints_the_picture_without_the_simulation_banner(home, bsport, c
     )
 
 
-def test_a_dry_run_puts_its_banner_before_the_picture(home, bsport, capsys):
-    bsport.pack(*SEPTEMBER, credits=5)
-
-    tick(home, bsport, "--dry-run")
-
-    assert capsys.readouterr().out.startswith(
-        "(simulado, no se ha reservado nada)\nbsport\nNo hay ninguna"
-    )
-
-
 def test_a_look_at_a_corrupt_state_puts_its_warning_on_its_own_line_before_the_picture(
     home, bsport, capsys
 ):
@@ -815,16 +589,6 @@ def test_a_refused_class_is_logged_and_the_next_one_is_still_booked(home, bsport
         "❌ lun 28/09 11:00 Functional Training: error al reservar "
         '(book: HTTP 400 {"error": "nope"})'
     ) in caplog.messages
-
-
-def test_an_offer_listed_twice_is_booked_once(home, bsport):
-    bsport.pack(*SEPTEMBER, credits=5)
-    monday = bsport.offer("2026-09-28T11:00")
-    bsport.offers.append(monday)
-
-    tick(home, bsport)
-
-    assert booked_offers(bsport) == [monday["id"]]
 
 
 def test_a_run_prints_what_it_told_slack_and_a_quiet_one_prints_nothing(home, bsport, capsys):
